@@ -56,6 +56,7 @@ from otari_agent.domain.types import (
     by_priority,
 )
 from otari_agent.report import CheckReport, GateReport, ModelUsage, enqueue, reports_content
+from otari_agent.task_budget import hook_answer
 from otari_agent.task_context import report_task
 
 # What a judge or verifier gate's caller-observed outcome may be
@@ -2680,6 +2681,10 @@ def hook(
         return
     report_task(payload, harness, root, os.environ)
     if task_only:
+        # Only this entry tells the agent its task's budget, so a repository with a guardrail does not say it twice.
+        answer = hook_answer(payload, root, os.environ)
+        if answer is not None:
+            click.echo(json.dumps(answer))
         return
 
     guardrail_files = _hook_guardrail_files(root, repo_only=repo_only)
