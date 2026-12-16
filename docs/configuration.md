@@ -1945,15 +1945,15 @@ An invitation link expires after `invitation_expiry_hours` (default `168`, seven
 days). What an inviter and an invitee see is in
 [Invitations](members.md#invitations).
 
-Invitation email is limited over any 24 hours, because it carries text an
-organization chose (its name, the inviter's name) from the deployment's own
-sender, and on a deployment where anyone can create an organization that would
-otherwise make it an open relay. The limit is counted in `rate_limit_store`, so
+Inviting is limited over any 24 hours, because an invitation sends email
+carrying text an organization chose (its name, the inviter's name) from the
+deployment's own sender, and on a deployment where anyone can create an
+organization that would otherwise make it an open relay. The limit is counted in `rate_limit_store`, so
 with Redis it holds across replicas, and `null` turns it off:
 
 | Setting | Limits | Default |
 | --- | --- | --- |
-| `invitation_mail_limit_per_address` | Invitation emails one address receives, from every organization together | 5 |
+| `invitation_per_address_everywhere_per_day` | Invitations one address may be sent in 24 hours, from every organization together | 5 |
 
 A request over the limit is refused and no invitation is created, so neither one
 organization re-inviting an address nor several organizations together can flood
