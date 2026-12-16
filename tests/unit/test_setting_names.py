@@ -211,6 +211,7 @@ _SETTING_NAMES = frozenset(
         "ui_base_url",
         "update_check",
         "update_check_url",
+        "usage_summary_reads",
         "vector_store_database_api_key",
         "vector_store_database_name",
         "vector_store_database_provider",

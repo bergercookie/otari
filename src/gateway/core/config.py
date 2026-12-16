@@ -716,6 +716,14 @@ class GatewayConfig(
             "-1 disables."
         ),
     )
+    usage_summary_reads: Annotated[Literal["rows", "compare", "rollup"], OMITTED] = Field(
+        default="rows",
+        description=(
+            "Where a usage summary is read from: 'rows' sums the usage log; 'rollup' reads its hourly "
+            "rollup where the filters allow, and the usage log for the partial hours at either end; "
+            "'compare' answers from the usage log and logs a warning wherever the rollup would differ."
+        ),
+    )
     db_connect_timeout: Annotated[float, Shown(SettingsGroup.SERVER)] = Field(
         default=10.0,
         gt=0,

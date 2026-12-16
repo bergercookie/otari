@@ -16,10 +16,19 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from sqlmodel import SQLModel
 
 import gateway.models  # noqa: F401  (registers every table on the metadata)
+from gateway.api.deps.usage_and_telemetry import get_usage_service
 from gateway.core.sql import insert_ignoring_duplicates
+from gateway.core.unit_of_work import UnitOfWork
 from gateway.models.usage import UsageHourly, UsageLog
-from gateway.repositories.usage_and_telemetry import UsageLogRepository, UsageRollupRepository, install_usage_rollup
+from gateway.repositories.usage_and_telemetry import (
+    UsageFilters,
+    UsageLogRepository,
+    UsageRollupRepository,
+    UsageScope,
+    install_usage_rollup,
+)
 from gateway.repositories.usage_and_telemetry.usage_log_repository import HOUR_S
+from gateway.schemas.usage_and_telemetry import Bucket
 
 pytestmark = pytest.mark.asyncio
 
@@ -145,6 +154,29 @@ async def test_a_rebuild_removes_the_cells_of_rows_that_are_gone(session: AsyncS
 
     hour = int(_HOUR.timestamp()) // HOUR_S
     assert {cell[1] for cell in await cells(session)} == {hour}
+
+
+@pytest.mark.parametrize("bucket", ["hour", "day"])
+async def test_a_summary_from_the_rollup_answers_as_one_from_the_rows(session: AsyncSession, bucket: Bucket) -> None:
+    session.add_all([make() for make in ROWS])
+    await session.commit()
+    await UsageRollupRepository(session).set_covered_from(int(_HOUR.timestamp()) // HOUR_S)
+    await session.commit()
+    # Partial hours at both ends, so the read joins cells to rows.
+    window = UsageFilters(start_date=_HOUR + timedelta(minutes=30), end_date=_HOUR + timedelta(hours=2, minutes=30))
+    scope = UsageScope(workspaces={_WORKSPACE})
+
+    async def summary(reads: Any) -> dict[str, Any]:
+        service = get_usage_service(UnitOfWork(session), summary_reads=reads)
+        result = await service.summary(window, scope, bucket=bucket, dimensions=["model", "provider", "status_code"])
+        dumped = result.model_dump()
+        dumped["totals"]["avg_latency_ms"] = pytest.approx(dumped["totals"]["avg_latency_ms"])
+        return dumped
+
+    expected = await summary("rows")
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(UsageLogRepository, "summary_aggregates", None)
+        assert await summary("rollup") == expected
 
 
 async def test_coverage_starts_unset_and_moves(session: AsyncSession) -> None:
