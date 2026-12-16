@@ -1,4 +1,4 @@
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from typing import Any, cast
 
 from pydantic import BaseModel
@@ -9,6 +9,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from gateway.core.unit_of_work import UnitOfWork
 from gateway.models.tools import SearchToolCredential
 from gateway.repositories.base_repository import BaseRepository
+
+MAX_LISTED_SEARCH_TOOLS = 1_000
 
 
 class SearchToolConflict(Exception):
@@ -29,8 +31,23 @@ class SearchToolRepository(BaseRepository[SearchToolCredential, BaseModel, BaseM
         return (await self.db.execute(stmt)).scalars().all()
 
     async def list_by_kind(self, kind: str) -> Sequence[SearchToolCredential]:
-        stmt = select(SearchToolCredential).where(SearchToolCredential.kind == kind).order_by(SearchToolCredential.name)
+        """The first ``MAX_LISTED_SEARCH_TOOLS`` instances of ``kind``, by name."""
+        stmt = (
+            select(SearchToolCredential)
+            .where(SearchToolCredential.kind == kind)
+            .order_by(SearchToolCredential.name)
+            .limit(MAX_LISTED_SEARCH_TOOLS)
+        )
         return (await self.db.execute(stmt)).scalars().all()
+
+    async def stored_names_among(self, kind: str, names: Collection[str]) -> set[str]:
+        """Which of ``names`` a stored instance of ``kind`` holds, whether or not a capped listing reached it."""
+        if not names:
+            return set()
+        stmt = select(SearchToolCredential.name).where(
+            SearchToolCredential.kind == kind, SearchToolCredential.name.in_(list(names))
+        )
+        return set((await self.db.execute(stmt)).scalars().all())
 
     async def get_for_update(self, name: str) -> SearchToolCredential | None:
         stmt = select(SearchToolCredential).where(SearchToolCredential.name == name).with_for_update()

@@ -7,7 +7,11 @@ from gateway.repositories.tools.mcp_server_request_repository import (
 from gateway.repositories.tools.mcp_sign_in_link_use_repository import McpSignInLinkUseRepository
 from gateway.repositories.tools.mcp_user_connection_repository import McpUserConnectionRepository
 from gateway.repositories.tools.sandbox_credential_repository import SandboxCredentialRepository
-from gateway.repositories.tools.search_tool_repository import SearchToolConflict, SearchToolRepository
+from gateway.repositories.tools.search_tool_repository import (
+    MAX_LISTED_SEARCH_TOOLS,
+    SearchToolConflict,
+    SearchToolRepository,
+)
 from gateway.repositories.tools.web_search_key_repository import (
     OrgWebSearchKeyRepository,
     SearchKeyCandidate,
@@ -37,6 +41,7 @@ __all__ = [
     "OrgWebSearchKeyRepository",
     "SandboxCredentialRepository",
     "SearchKeyCandidate",
+    "MAX_LISTED_SEARCH_TOOLS",
     "SearchToolConflict",
     "SearchToolRepository",
     "WebSearchKeyConflict",

@@ -23,7 +23,7 @@ from gateway.exceptions.tools_exceptions import (
 from gateway.log_config import logger
 from gateway.models.secret_fields import restore_is_unsafe, restore_redacted_values
 from gateway.models.tools import SearchToolCredential
-from gateway.repositories.tools import SearchToolConflict, SearchToolRepository
+from gateway.repositories.tools import MAX_LISTED_SEARCH_TOOLS, SearchToolConflict, SearchToolRepository
 from gateway.schemas.tools import (
     ConfigSearchToolSchema,
     CreatedSearchToolSchema,
@@ -152,6 +152,10 @@ class SearchToolService:
         from_config = config_file_tools(self.config, kind)
         async with self.uow:
             stored = await self.tools.list_by_kind(kind)
+            if len(stored) == MAX_LISTED_SEARCH_TOOLS:
+                logger.warning(
+                    "Listing the first %d stored %s tools by name; any more are not listed", len(stored), kind
+                )
             listed: list[ListedSearchToolSchema] = []
             for row in stored:
                 per_call, source = await self._price(kind, row.name, row.provider, set_in_config=False)
@@ -165,7 +169,9 @@ class SearchToolService:
                         price_source=source,
                     )
                 )
-            stored_names = {row.name for row in stored}
+            # Asked of the table rather than read off the listing, which is capped: a
+            # stored instance past the cap still shadows the config entry it names.
+            stored_names = await self.tools.stored_names_among(kind, from_config.keys())
             configured: list[ConfigSearchToolSchema] = []
             if kind == "fetch":
                 per_call, source = await self._price(kind, BUILTIN_FETCH, BUILTIN_FETCH_PROVIDER, set_in_config=False)

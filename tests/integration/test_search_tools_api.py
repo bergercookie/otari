@@ -295,6 +295,25 @@ def test_list_reports_config_tools_and_shadowing(client: TestClient, master_key_
     assert after["stored"][0]["shadows_config"] is True
 
 
+def test_the_listing_is_capped_and_a_stored_tool_past_the_cap_still_shadows_config(
+    client: TestClient, master_key_header: dict[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("gateway.repositories.tools.search_tool_repository.MAX_LISTED_SEARCH_TOOLS", 2)
+    monkeypatch.setattr("gateway.services.tools._search_tool_service.MAX_LISTED_SEARCH_TOOLS", 2)
+    for name in ("alpha", "beta"):
+        assert _create(client, master_key_header, name=name).status_code == 201
+    # Sorts after the two above, so the capped listing never reaches it.
+    assert _create(client, master_key_header, name="from-file", provider="exa", api_base=None, api_key="k").json()[
+        "shadows_config"
+    ]
+
+    listed = client.get(f"{API_ROOT}/search-tools", headers=master_key_header).json()
+
+    assert [tool["name"] for tool in listed["stored"]] == ["alpha", "beta"]
+    assert listed["config"][0]["name"] == "from-file"
+    assert listed["config"][0]["shadowed"] is True
+
+
 def test_provider_catalog_reports_what_each_provider_needs(
     client: TestClient, master_key_header: dict[str, str]
 ) -> None:
