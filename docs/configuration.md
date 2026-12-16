@@ -1878,7 +1878,7 @@ laptop.
 ## Mail
 
 Mail is optional. An invitation that is not emailed returns its accept link, and an invitee new
-to the deployment chooses a password on the page it opens, so members can join
+to the deployment creates an account from the page it opens, so members can join
 a deployment with no transport configured. Without mail, signup, email verification, and password
 reset are unavailable. A member who forgot their password gets back in through a password link an
 operator creates from the dashboard's Accounts page and shares with them, or by signing in with a
@@ -1948,22 +1948,16 @@ days). What an inviter and an invitee see is in
 Invitation email is limited over any 24 hours, because it carries text an
 organization chose (its name, the inviter's name) from the deployment's own
 sender, and on a deployment where anyone can create an organization that would
-otherwise make it an open relay. Both limits are counted in `rate_limit_store`,
-so with Redis they hold across replicas, and `null` turns one off:
+otherwise make it an open relay. The limit is counted in `rate_limit_store`, so
+with Redis it holds across replicas, and `null` turns it off:
 
 | Setting | Limits | Default |
 | --- | --- | --- |
-| `invitation_mail_limit_per_organization` | Invitation emails one organization sends | 250 |
 | `invitation_mail_limit_per_address` | Invitation emails one address receives, from every organization together | 5 |
 
-An invitation over a limit is still created, and its link is returned to share
-by hand, as when mail is off: the link costs the deployment nothing, and
-refusing would stop a legitimate admin partway through a bulk invite.
-
-An invitation link can set its invitee's first password, which is what lets
-somebody in on a deployment with no mail and no provider sign-in: the link is
-shared by hand. Without one, a new address waits for an operator's password
-link.
+A request over the limit is refused and no invitation is created, so neither one
+organization re-inviting an address nor several organizations together can flood
+it.
 
 ## Signup
 
