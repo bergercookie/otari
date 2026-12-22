@@ -33,6 +33,7 @@ env:
 
 jobs:
   build-and-push-image:
+    if: github.repository == 'mozilla-ai/otari'
     runs-on: ubuntu-latest
     # Docker Hub trusts this repository's docker-hub environment through an
     # OIDC connection, so no Docker credential is stored, and only the refs the

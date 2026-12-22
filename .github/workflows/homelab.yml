@@ -1,0 +1,57 @@
+name: Publish homelab Otari
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency: homelab-publish
+
+jobs:
+  publish:
+    if: github.repository == 'bergercookie/otari' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: write
+    env:
+      IMAGE: ghcr.io/bergercookie/otari
+      VERSION: homelab-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Publish both architectures to GHCR
+        run: |
+          docker buildx build --platform linux/amd64,linux/arm64 --push \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --build-arg "OTARI_VERSION=$VERSION" \
+            --tag "$IMAGE:$VERSION" --tag "$IMAGE:homelab" .
+      - name: Export images for offline installation
+        run: |
+          for arch in amd64 arm64; do
+            docker pull --platform "linux/$arch" "$IMAGE:$VERSION"
+            docker image save --platform "linux/$arch" "$IMAGE:$VERSION" | gzip > "otari-linux-$arch.tar.gz"
+          done
+          sha256sum otari-linux-*.tar.gz > SHA256SUMS
+        shell: bash
+      - name: Create a release on the fork
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "$VERSION" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Otari $VERSION" --latest=false \
+            --notes "Compose image: $IMAGE:$VERSION
+
+          Rolling tag: $IMAGE:homelab
+
+          For offline use, download the archive for your CPU and run docker load -i ARCHIVE." \
+            otari-linux-*.tar.gz SHA256SUMS
