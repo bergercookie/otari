@@ -1,4 +1,5 @@
-import { useState } from "react"
+import { useRef, useState } from "react"
+import { Tooltip, TooltipTrigger } from "react-aria-components"
 
 import { Button } from "@/design-system/actions/Button"
 import { Checkbox } from "@/design-system/forms/Checkbox"
@@ -17,7 +18,7 @@ import {
  * each reads the same.
  *
  * Once a check has listed the server's tools (`isKnown`), they are the list:
- * each with the first line of its own description, a search over both, and
+ * each with a preview of its own description, a search over both, and
  * Select all / Select none over what the search shows. A pattern such as
  * `create_*` can still be typed, and says how many of the known tools it
  * matches; an entry that matches none of them is flagged, since it would allow
@@ -43,7 +44,7 @@ export function ToolChecklist({
   label: string
   /** The server's tools, as its last passing check listed them. */
   tools: readonly string[]
-  /** The first line of each tool's own description, where it has one. */
+  /** Each tool's own description, where it has one. */
   descriptions?: Readonly<Record<string, string>>
   /** Whether a passing check listed the tools; false before any check. */
   isKnown: boolean
@@ -155,9 +156,7 @@ export function ToolChecklist({
                         {name}
                       </span>
                       {descriptionOf(name) ? (
-                        <span className="text-caption break-words">
-                          {descriptionOf(name)}
-                        </span>
+                        <ToolDescription text={descriptionOf(name)} />
                       ) : null}
                     </span>
                   </Checkbox>
@@ -255,5 +254,36 @@ export function ToolChecklist({
         </Button>
       </div>
     </div>
+  )
+}
+
+function ToolDescription({ text }: { text: string }) {
+  const preview = useRef<HTMLSpanElement>(null)
+  const [open, setOpen] = useState(false)
+  return (
+    <span
+      ref={preview}
+      className="text-caption line-clamp-2 whitespace-pre-line [overflow-wrap:anywhere] group-data-[focus-visible]:line-clamp-none pointer-coarse:line-clamp-none"
+      onPointerEnter={({ currentTarget }) => {
+        setOpen(
+          currentTarget.scrollHeight > currentTarget.clientHeight ||
+            currentTarget.scrollWidth > currentTarget.clientWidth,
+        )
+      }}
+      onPointerLeave={() => setOpen(false)}
+    >
+      {text}
+      {open ? (
+        <TooltipTrigger isOpen onOpenChange={setOpen}>
+          <Tooltip
+            triggerRef={preview}
+            offset={0}
+            className="max-h-[40vh] max-w-[min(28rem,90vw)] overflow-y-auto border border-control-border bg-surface px-3 py-2 text-sm whitespace-pre-wrap [overflow-wrap:anywhere] shadow-md"
+          >
+            {text}
+          </Tooltip>
+        </TooltipTrigger>
+      ) : null}
+    </span>
   )
 }

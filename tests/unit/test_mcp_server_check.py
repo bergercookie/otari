@@ -136,7 +136,11 @@ async def test_a_working_server_reports_its_tools(mcp_url: str) -> None:
 
     assert check.failure is None
     assert sorted(check.tool_names) == ["close_issue", "list_issues"]
-    assert check.descriptions == {"close_issue": "Close one issue by its number."}, "the first line, and none for none"
+    assert set(check.descriptions) == {"close_issue"}
+    assert check.descriptions["close_issue"].splitlines() == [
+        "Close one issue by its number.",
+        "The issue stays readable.",
+    ]
 
 
 @pytest.mark.asyncio

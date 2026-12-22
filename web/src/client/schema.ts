@@ -27803,7 +27803,7 @@ export interface components {
             tool_count?: number | null;
             /**
              * Tool Descriptions
-             * @description The first line of each offered tool's own description, where it has one: untrusted text the server wrote, for a person to read
+             * @description Each offered tool's description, where it has one. This is untrusted text the server wrote, for a person to read
              */
             tool_descriptions?: {
                 [key: string]: string;
