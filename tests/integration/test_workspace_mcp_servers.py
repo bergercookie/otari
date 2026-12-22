@@ -1880,3 +1880,72 @@ async def test_a_key_denied_a_disabled_server_gets_the_unknown_answer(async_db: 
         await _admit(async_db, workspace.id, organization.id, key=await _key(async_db, workspace.id), ids=[shared])
         == []
     )
+
+
+async def test_selected_tools_only_inherit_after_opt_in(async_db: AsyncSession, check: _FakeCheck) -> None:
+    organization = await _organization(async_db)
+    owner = await _member(async_db, organization, role="owner", full_name="Owner")
+    workspace = await _workspace(async_db, organization, owner=owner)
+    service = WorkspaceMcpServerService(async_db)
+    check.result = ServerCheck(tool_names=["read", "delete"])
+    created = await service.create_server(
+        user=owner, workspace_id=workspace.id, request=_create(allowed_tools=["read"])
+    )
+    assert not created.inherit_new_tools
+
+    async def recheck(*names: str) -> list[str] | None:
+        check.result = ServerCheck(tool_names=list(names))
+        result = await service.check_server(user=owner, workspace_id=workspace.id, server_id=created.id)
+        return result.allowed_tools
+
+    async def toggle(enabled: bool) -> None:
+        result = await service.update_server(
+            user=owner,
+            workspace_id=workspace.id,
+            server_id=created.id,
+            request=WorkspaceMcpServerUpdate(inherit_new_tools=enabled),
+        )
+        assert result.inherit_new_tools is enabled
+
+    assert await recheck("read", "delete", "edit") == ["read"]
+    check.busy = True
+    await toggle(True)
+    check.busy = False
+    assert await recheck("read", "search") == ["read", "search"]
+    check.result = ServerCheck(tool_names=[], failure=CheckFailure.TIMEOUT)
+    await service.check_server(user=owner, workspace_id=workspace.id, server_id=created.id)
+    assert await recheck("read", "edit", "delete", "search") == ["read", "search"]
+    await service.update_server(
+        user=owner,
+        workspace_id=workspace.id,
+        server_id=created.id,
+        request=WorkspaceMcpServerUpdate(allowed_tools=["read"]),
+    )
+    assert await recheck("read", "search", "list") == ["read", "list"]
+    await toggle(False)
+    assert await recheck("read", "list", "new") == ["read", "list"]
+
+
+async def test_inheritance_waits_for_a_successful_baseline(async_db: AsyncSession, check: _FakeCheck) -> None:
+    organization = await _organization(async_db)
+    owner = await _member(async_db, organization, role="owner", full_name="Owner")
+    workspace = await _workspace(async_db, organization, owner=owner)
+    service = WorkspaceMcpServerService(async_db)
+    check.result = ServerCheck(tool_names=[], failure=CheckFailure.TIMEOUT)
+    created = await service.create_server(
+        user=owner, workspace_id=workspace.id, request=_create(allowed_tools=["read"], inherit_new_tools=True)
+    )
+    check.result = ServerCheck(tool_names=["read", "hidden"])
+    first = await service.check_server(user=owner, workspace_id=workspace.id, server_id=created.id)
+    assert first.allowed_tools == ["read"]
+    check.result = ServerCheck(tool_names=["read", "hidden", "new"])
+    second = await service.check_server(user=owner, workspace_id=workspace.id, server_id=created.id)
+    assert second.allowed_tools == ["read", "new"]
+    assert second.health and second.health.tool_count == 2
+    all_tools = await service.update_server(
+        user=owner,
+        workspace_id=workspace.id,
+        server_id=created.id,
+        request=WorkspaceMcpServerUpdate(allowed_tools=None),
+    )
+    assert all_tools.allowed_tools is None and not all_tools.inherit_new_tools

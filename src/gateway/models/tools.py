@@ -127,6 +127,9 @@ class WorkspaceMcpServer(Base):
     encrypted_token: Mapped[str | None] = mapped_column(Text, default=None)
     purpose_hint: Mapped[str | None] = mapped_column(Text, default=None)
     allowed_tools: Mapped[list[str] | None] = mapped_column(JSON, default=None)
+    inherit_new_tools: Mapped[bool] = mapped_column(default=False, server_default=false(), nullable=False)
+    # Null until the first full listing. A failed check must not erase the set of previously hidden tools.
+    known_tools: Mapped[list[str] | None] = mapped_column(JSON(none_as_null=True), default=None)
     enabled: Mapped[bool] = mapped_column(default=True, nullable=False)
     # Tool patterns ('*', a name, 'prefix*', or '@read' for read_tools); [] denies everyone. A grant
     # for a key or its owner overrides it.

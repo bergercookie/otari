@@ -225,3 +225,29 @@ def test_a_wait_for_the_gateway_s_own_capacity_says_nothing_about_the_server(
     assert _discover(client, api_key_header, row.id) == status
 
     assert _health(client, contacts, test_db, row) is None
+
+
+def test_inherited_tools_are_available_on_the_next_revision(
+    client: TestClient,
+    test_db: Session,
+    api_key_obj: dict[str, Any],
+    api_key_header: dict[str, str],
+    contacts: McpServerContacts,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    row = _store_server(test_db, api_key_obj["id"])
+    row.allowed_tools = ["read"]
+    row.inherit_new_tools = True
+    row.known_tools = ["read", "delete"]
+    test_db.commit()
+    _answers(monkeypatch, ["ok", "ok"])
+    path = f"{API_ROOT}/mcp/servers/{row.id}/tools"
+
+    first = client.get(path, headers=api_key_header).json()
+    assert first["tools"] == []
+    assert _health(client, contacts, test_db, row)["tool_count"] == 1
+    assert row.allowed_tools == ["read", "search"]
+    second = client.get(path, headers=api_key_header).json()
+    assert second["server_revision"] != first["server_revision"]
+    assert [tool["name"] for tool in second["tools"]] == ["search"]
+    _health(client, contacts, test_db, row)

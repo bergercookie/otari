@@ -18,6 +18,7 @@ from gateway.log_config import logger
 from gateway.models.tools import McpCredentialMode, WorkspaceMcpServer
 from gateway.repositories.tools import WorkspaceMcpServerRepository
 from gateway.services.mcp_stateless import (
+    DISCOVERY_MAX_EXAMINED,
     CheckFailure,
     McpExecutionError,
     ServerCheck,
@@ -133,6 +134,28 @@ class WorkspaceMcpServerHealth(BaseModel):
         except ValueError:
             return False
         return health.status == "failing" and health.error in _SLOW_FAILURES and _is_recent(health.checked_at, within_s)
+
+    @staticmethod
+    def inherit_tools(server: WorkspaceMcpServer, check: ServerCheck) -> None:
+        if not server.inherit_new_tools or not server.allowed_tools or check.failure is not None:
+            return
+        names = list(
+            dict.fromkeys(
+                name
+                for name in check.tool_names
+                if name and len(name) <= MAX_TOOL_NAME_LENGTH and not reads_as_pattern(name)
+            )
+        )
+        # Only a complete listing establishes the baseline. Retain absent names so a hidden
+        # tool cannot become new again by disappearing for one check.
+        known = set(server.known_tools or ())
+        seen = list(dict.fromkeys([*(server.known_tools or []), *server.allowed_tools, *names]))
+        if len(seen) > DISCOVERY_MAX_EXAMINED:
+            return
+        if server.known_tools is not None:
+            allowed = list(dict.fromkeys([*server.allowed_tools, *(name for name in names if name not in known)]))
+            server.allowed_tools = allowed[:MAX_ALLOWED_TOOLS]
+        server.known_tools = seen
 
     @staticmethod
     def keep_first_read_hints(server: WorkspaceMcpServer) -> None:
@@ -411,6 +434,8 @@ class McpServerContacts:
             if per_user and server.workspace_id is None:
                 # One person's account listed it, and an organization's health is read in every workspace.
                 contact = replace(contact, listing=None)
+            if contact.listing is not None and contact.failure is None:
+                WorkspaceMcpServerHealth.inherit_tools(server, contact.listing)
             health = health_after_contact(
                 server.health,
                 allowed_tools=server.allowed_tools,

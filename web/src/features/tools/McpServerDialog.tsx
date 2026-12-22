@@ -14,6 +14,7 @@ import { RadioGroup, type RadioOption } from "@/design-system/forms/RadioGroup"
 import { SecretField } from "@/design-system/forms/SecretField"
 import { useDirtySnapshot } from "@/design-system/forms/useDirtySnapshot"
 import { McpFoldChoices } from "@/features/tools/McpFoldChoices"
+import { McpToolInheritance } from "@/features/tools/McpToolInheritance"
 import { ALL_TOOLS, isLiteralToolName } from "@/features/tools/mcpAccess"
 import {
   AVAILABILITY_OPTIONS,
@@ -52,6 +53,7 @@ export interface McpServerDraft {
   url: string
   purpose_hint: string | null
   allowed_tools: string[] | null
+  inherit_new_tools: boolean
   enabled: boolean
   /** What every key of the workspace may call: `["*"]` or nobody yet, `[]`. */
   everyone_tools: string[]
@@ -162,6 +164,7 @@ export function McpServerDialog({
   const [url, setUrl] = useState(duplicate?.url ?? "")
   const [token, setToken] = useState("")
   const [hint, setHint] = useState(duplicate?.purpose_hint ?? "")
+  const [inherit, setInherit] = useState(duplicate?.inherit_new_tools ?? false)
   const [denyAllTools, setDenyAllTools] = useState(
     duplicate?.allowed_tools?.length === 0,
   )
@@ -220,6 +223,7 @@ export function McpServerDialog({
     hint,
     allowedTools,
     denyAllTools,
+    inherit,
     availability,
     whoCanUse,
     mode,
@@ -291,6 +295,7 @@ export function McpServerDialog({
       url: url.trim(),
       purpose_hint: hint.trim() === "" ? null : hint.trim(),
       allowed_tools: allowed,
+      inherit_new_tools: Boolean(allowed?.length) && inherit,
       ...availabilityFields(availability),
       everyone_tools:
         whoCanUse === "custom"
@@ -545,6 +550,13 @@ export function McpServerDialog({
         ) : null}
       </div>
 
+      {allowed?.length ? (
+        <McpToolInheritance
+          value={inherit}
+          onChange={setInherit}
+          isDisabled={isReading}
+        />
+      ) : null}
       <RadioGroup
         label="Availability"
         value={availability}

@@ -174,6 +174,11 @@ class WorkspaceMcpServerCreate(BaseModel):
         max_length=MAX_ALLOWED_TOOLS,
         description="Allow-list of tool names; null exposes every tool the server offers",
     )
+    inherit_new_tools: bool = Field(
+        default=False,
+        description="Add newly discovered tool names after the first successful listing. "
+        "Requires a nonempty allow-list.",
+    )
     enabled: bool = Field(default=True, description="Whether a request naming this server actually reaches it")
     everyone_tools: list[str] = Field(
         default_factory=lambda: ["*"],
@@ -213,6 +218,8 @@ class WorkspaceMcpServerCreate(BaseModel):
 
     @model_validator(mode="after")
     def _check_tool_patterns(self) -> WorkspaceMcpServerCreate:
+        if self.inherit_new_tools and not self.allowed_tools:
+            raise ValueError("inherit_new_tools requires a nonempty allowed_tools list")
         self.everyone_tools = validate_mcp_tool_patterns(self.everyone_tools)
         if self.read_tools is not None:
             self.read_tools = validate_mcp_read_tools(self.read_tools)
@@ -253,6 +260,7 @@ class WorkspaceMcpServerUpdate(BaseModel):
     allowed_tools: list[Annotated[str, Field(max_length=MAX_TOOL_NAME_LENGTH)]] | None = Field(
         default=None, max_length=MAX_ALLOWED_TOOLS
     )
+    inherit_new_tools: bool | SkipJsonSchema[None] = None
     enabled: bool | SkipJsonSchema[None] = None
     everyone_tools: list[str] | SkipJsonSchema[None] = None
     read_tools: list[str] | None = Field(
@@ -276,6 +284,7 @@ class WorkspaceMcpServerUpdate(BaseModel):
                 "name",
                 "url",
                 "enabled",
+                "inherit_new_tools",
                 "everyone_tools",
                 "credential_mode",
                 "attach_by_default",
@@ -284,6 +293,8 @@ class WorkspaceMcpServerUpdate(BaseModel):
         ]
         if nulled:
             raise ValueError(f"{', '.join(nulled)} cannot be null; omit the field to leave it unchanged")
+        if self.inherit_new_tools and "allowed_tools" in self.model_fields_set and not self.allowed_tools:
+            raise ValueError("inherit_new_tools requires a nonempty allowed_tools list")
         if self.everyone_tools is not None:
             self.everyone_tools = validate_mcp_tool_patterns(self.everyone_tools)
         if self.read_tools is not None:
@@ -467,6 +478,7 @@ class WorkspaceMcpServerPublic(BaseModel):
     url: str
     purpose_hint: str | None
     allowed_tools: list[str] | None
+    inherit_new_tools: bool
     enabled: bool
     everyone_tools: list[str] = Field(description="What every key of the workspace may call; [] denies everyone")
     read_tools: list[str] = Field(
@@ -545,6 +557,7 @@ class WorkspaceMcpServerPublic(BaseModel):
             url=redact_url_secrets(server.url) if redact_url else server.url,
             purpose_hint=server.purpose_hint,
             allowed_tools=server.allowed_tools,
+            inherit_new_tools=server.inherit_new_tools,
             enabled=server.enabled,
             everyone_tools=server.everyone_tools,
             read_tools=_read_tools(server),
@@ -1170,6 +1183,7 @@ async def resolve_workspace_mcp_server(
         tool_limit=view.tool_limit,
         purpose_hint=row.purpose_hint,
         allowed_tools=row.allowed_tools,
+        inherit_new_tools=row.inherit_new_tools,
     )
     ref, unset = McpServerRef.of(row), _needs_setup(row, has_account=False)
     if per_user:
@@ -1452,7 +1466,13 @@ class WorkspaceMcpServerService:
         """The transaction ends first so no pooled connection is held while waiting on a remote
         server; a check of state the row no longer holds is dropped.
         """
-        checked = (server.url, server.encrypted_token, server.allowed_tools, server.credential_mode)
+        checked = (
+            server.url,
+            server.encrypted_token,
+            server.allowed_tools,
+            server.inherit_new_tools,
+            server.credential_mode,
+        )
         per_user = server.credential_mode == McpCredentialMode.PER_USER
         # The shared account the check's token belongs to is read with it, since a sign-in to
         # another account during the check clears health.
@@ -1499,6 +1519,7 @@ class WorkspaceMcpServerService:
             server.url,
             server.encrypted_token,
             server.allowed_tools,
+            server.inherit_new_tools,
             server.credential_mode,
             account_now,
         ) != checked + (generation,):
@@ -1506,6 +1527,7 @@ class WorkspaceMcpServerService:
             logger.info("MCP server check dropped server_id=%s reason=edited", server.id)
             return True
         previous = WorkspaceMcpServerHealth.model_validate(server.health) if server.health is not None else None
+        WorkspaceMcpServerHealth.inherit_tools(server, check)
         health = WorkspaceMcpServerHealth.from_check(server.allowed_tools, check).following(previous)
         if check.failure is not None and previous is not None:
             # What '@read' stands for until a manager labels tools: one failed check, possibly with
@@ -1706,6 +1728,7 @@ class WorkspaceMcpServerService:
             encrypted_token=_encrypted(request.authorization_token) if request.authorization_token else None,
             purpose_hint=request.purpose_hint,
             allowed_tools=request.allowed_tools,
+            inherit_new_tools=request.inherit_new_tools,
             enabled=request.enabled,
             everyone_tools=request.everyone_tools,
             read_tools=request.read_tools,
@@ -1805,10 +1828,24 @@ class WorkspaceMcpServerService:
             raise WorkspaceMcpServerTokenRequiredError
         if url_changed or mode_changed or (isinstance(new_token, str) and not per_user):
             await _validate_url(fields.get("url") or server.url, has_token=per_user or effective_has_token)
-        # Health is cleared here (unless only the allow-list moved) and rechecked after the commit,
-        # so a check that cannot run leaves no health rather than a stale one.
+        if not fields.get("allowed_tools", server.allowed_tools):
+            if request.inherit_new_tools:
+                raise McpConnectionSetupError("Select at least one tool before enabling automatic tool inheritance.")
+            fields["inherit_new_tools"] = False
+        inheritance_changed = fields.get("inherit_new_tools", server.inherit_new_tools) != server.inherit_new_tools
+        if url_changed or mode_changed or inheritance_changed:
+            server.known_tools = None
+        if inheritance_changed and request.inherit_new_tools and not (url_changed or mode_changed) and server.health:
+            # Personal servers cannot list again on save without a sign-in. A full-size preview
+            # might omit existing tools, so wait for a complete listing in that case.
+            last = WorkspaceMcpServerHealth.model_validate(server.health)
+            if last.answered and last.tool_count is not None and len(last.tools) < MAX_ALLOWED_TOOLS:
+                server.known_tools = list(dict.fromkeys([*last.tools, *(server.allowed_tools or [])]))
+
+        # An exposure-only change can reuse the previous listing if a fresh check cannot run.
         connection_changed = (
-            url_changed
+            inheritance_changed
+            or url_changed
             or mode_changed
             or isinstance(new_token, str)
             or ("allowed_tools" in fields and fields["allowed_tools"] != server.allowed_tools)

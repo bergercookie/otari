@@ -111,6 +111,7 @@ class ResolvedMcpServer(BaseModel):
     read_tools: list[str] = Field(default_factory=list)
     purpose_hint: str | None = Field(default=None, max_length=2000)
     allowed_tools: list[str] | None = None
+    inherit_new_tools: bool = False
     # On an organization's server, its limit on the workspace's callers, ``@read`` expanded. Not in
     # the revision, like ``everyone_tools``.
     tool_limit: list[str] | None = None

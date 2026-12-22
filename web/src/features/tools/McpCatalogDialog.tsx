@@ -285,6 +285,7 @@ export function McpCatalogDialog({
       const body: CreateWorkspaceMcpServerRequest = {
         name,
         url: draft.pick.url,
+        inherit_new_tools: false,
         ...(token ? { authorization_token: token } : {}),
         credential_mode: mode,
         ...availabilityFields(draft.availability),

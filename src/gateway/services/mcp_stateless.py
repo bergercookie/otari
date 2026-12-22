@@ -523,17 +523,21 @@ async def _list_once(server: ResolvedMcpServer, contacts: ContactObserver | None
     try:
         session = await stack.enter_async_context(open_session(server))
         try:
-            listed = await collect_tools(session, allowed_tools=server.allowed_tools)
+            full = server.allowed_tools is None or server.inherit_new_tools
+            listed = await collect_tools(session, allowed_tools=None if full else server.allowed_tools)
         except McpDiscoveryRefused:
             raise McpExecutionError(CODE_DISCOVERY_LIMIT_EXCEEDED, ExecutionState.NOT_STARTED, 502) from None
         if contacts is not None:
-            # An allow-list stops the listing early, so only a server without one was read in full.
             contacts.reached(
                 server.id,
                 server.url,
-                catalog_of(listed) if server.allowed_tools is None else None,
+                catalog_of(listed) if full else None,
                 credential_mode=server.credential_mode,
             )
+        # The background write affects the next revision. This request keeps its original ceiling.
+        if server.inherit_new_tools and server.allowed_tools is not None:
+            allowed = set(server.allowed_tools)
+            return [tool for tool in listed if tool.name in allowed]
         return listed
     finally:
         await _close_bounded(stack)

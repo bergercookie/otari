@@ -282,8 +282,44 @@ describe("McpServerDetailPage, exposed tools and settings", () => {
     await user.click(screen.getByRole("checkbox", { name: "get_issue" }))
     await user.click(screen.getByRole("button", { name: "Save exposed tools" }))
 
-    expect(await patchBody(calls)).toEqual({ allowed_tools: ["get_issue"] })
+    expect(await patchBody(calls)).toEqual({
+      allowed_tools: ["get_issue"],
+      inherit_new_tools: false,
+    })
   })
+
+  it.each([false, true])(
+    "changes inheritance alone from %s and resets it on cancel",
+    async (initial) => {
+      const calls = mockMcpServerApi({
+        server: workspaceMcpServer({
+          ...SERVER,
+          allowed_tools: ["get_issue"],
+          inherit_new_tools: initial,
+        }),
+      })
+      const user = userEvent.setup()
+      await openPage()
+      const edit = () =>
+        user.click(screen.getByRole("button", { name: "Edit exposed tools" }))
+      const checkbox = () =>
+        screen.getByRole("checkbox", { name: "Automatically expose new tools" })
+      await edit()
+      expect(checkbox()).toHaveProperty("checked", initial)
+      await user.click(checkbox())
+      await user.click(screen.getByRole("button", { name: "Cancel" }))
+      expect(mcpWrites(calls)).toHaveLength(0)
+      await edit()
+      expect(checkbox()).toHaveProperty("checked", initial)
+      await user.click(checkbox())
+      await user.click(
+        screen.getByRole("button", { name: "Save exposed tools" }),
+      )
+      expect(await patchBody(calls)).toEqual({
+        inherit_new_tools: !initial,
+      })
+    },
+  )
 
   it("starts read tools from the ones the server marks read-only, until a manager edits them", async () => {
     const calls = mockMcpServerApi({

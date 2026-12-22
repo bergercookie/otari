@@ -44,6 +44,23 @@ def _after(stored: dict[str, Any] | None, contact: McpServerContact, **kwargs: A
     return health_after_contact(stored, allowed_tools=None, per_user=False, contact=contact, **kwargs)
 
 
+def test_inheritance_uses_the_full_catalog_and_only_literal_names() -> None:
+    server = WorkspaceMcpServer(allowed_tools=["keep"], inherit_new_tools=True)
+    names = [f"hidden_{i}" for i in range(MAX_ALLOWED_TOOLS + 1)]
+    WorkspaceMcpServerHealth.inherit_tools(server, ServerCheck(tool_names=names))
+    assert server.allowed_tools == ["keep"]
+    later = ServerCheck(tool_names=[names[-1], "new", "*", "prefix*", "new", "two,names", "x" * 257])
+    WorkspaceMcpServerHealth.inherit_tools(server, later)
+    assert server.allowed_tools == ["keep", "new"]
+
+
+def test_inheritance_never_widens_an_empty_selection_or_exceeds_the_selection_limit() -> None:
+    for selected in ([], [f"kept_{i}" for i in range(MAX_ALLOWED_TOOLS)]):
+        server = WorkspaceMcpServer(allowed_tools=selected, inherit_new_tools=True, known_tools=[])
+        WorkspaceMcpServerHealth.inherit_tools(server, LISTING)
+        assert server.allowed_tools == selected
+
+
 def test_a_listing_is_stored_as_a_check_would_store_it() -> None:
     health = _after(None, McpServerContact(SERVER, URL, listing=LISTING))
 
