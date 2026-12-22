@@ -1,6 +1,6 @@
 import { useNavigate } from "@tanstack/react-router"
 import { useState } from "react"
-import { FiActivity, FiChevronRight, FiTrash2 } from "react-icons/fi"
+import { FiActivity, FiChevronRight, FiCopy, FiTrash2 } from "react-icons/fi"
 
 import type { WorkspaceMcpServer } from "@/client"
 import { Button } from "@/design-system/actions/Button"
@@ -183,6 +183,7 @@ export function WorkspaceMcpServersCard() {
   const workspace = useWorkspace(workspaceId, manages)
 
   const [isDialogOpen, setDialogOpen] = useState(false)
+  const [duplicate, setDuplicate] = useState<WorkspaceMcpServer>()
   // Bumped on every open and used as the dialog's key, so the draft is cleared
   // on the way in. Clearing it on close would blank the fields while the dialog
   // is still animating away.
@@ -225,7 +226,8 @@ export function WorkspaceMcpServersCard() {
   // Each opener clears the mutation it will render the error of. Without this a
   // refused write leaves its banner up, so reopening the form shows the last
   // 409 over a blank one. Same reset `PasskeysCard` does for the same reason.
-  const openAdd = () => {
+  const openAdd = (source?: WorkspaceMcpServer) => {
+    setDuplicate(source)
     create.reset()
     createForOrganization.reset()
     setOpenCount((count) => count + 1)
@@ -372,6 +374,12 @@ export function WorkspaceMcpServersCard() {
               onPress={() => openServer(row.id)}
             />
             <RowAction
+              icon={FiCopy}
+              label="Duplicate"
+              ariaLabel={`Duplicate ${row.name}`}
+              onPress={() => openAdd(row)}
+            />
+            <RowAction
               icon={FiTrash2}
               label="Delete…"
               isDestructive
@@ -387,7 +395,7 @@ export function WorkspaceMcpServersCard() {
       {hasCatalog ? (
         <Button onPress={() => openCatalog()}>Browse catalog</Button>
       ) : null}
-      <Button variant="primary" onPress={openAdd}>
+      <Button variant="primary" onPress={() => openAdd()}>
         Add MCP server
       </Button>
     </div>
@@ -446,9 +454,10 @@ export function WorkspaceMcpServersCard() {
         </TableScrollFrame>
       ) : null}
 
-      {/* Keyed on the open count, so each open starts from a blank form. */}
+      {/* Keyed on the open count, so each open starts with a fresh draft. */}
       <McpServerDialog
         key={openCount}
+        duplicate={duplicate}
         isOpen={isDialogOpen}
         onOpenChange={setDialogOpen}
         scope={workspaceMcpScope(selected.workspace_id)}
