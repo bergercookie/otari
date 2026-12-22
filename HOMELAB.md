@@ -1,9 +1,9 @@
 # Personal Otari builds
 
-Once this commit is on the fork's main branch, enable GitHub Actions on
-[bergercookie/otari](https://github.com/bergercookie/otari/actions) if needed.
-Choose **Publish homelab Otari**, then **Run workflow** on **main**. The CLI
-equivalent is
+Every push to `main` on [bergercookie/otari](https://github.com/bergercookie/otari/actions)
+starts **Publish homelab Otari** independently of other workflows.
+
+To rebuild manually, select **Run workflow** on **main** or run
 
 ```sh
 gh workflow run homelab.yml --repo bergercookie/otari --ref main
