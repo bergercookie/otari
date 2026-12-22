@@ -82,7 +82,7 @@ from gateway.schemas.tools import (
 # stand in for the network.
 from gateway.services import mcp_stateless
 from gateway.services.mcp_client import ATTACHED_CONNECT_BUDGET_S
-from gateway.services.mcp_stateless import CheckFailure, McpCapacityUnavailable, ServerCheck
+from gateway.services.mcp_stateless import CheckFailure, McpCapacityUnavailable, ServerCheck, tool_summary
 from gateway.services.model_access import (
     MCP_READ_PRESET,
     clip_mcp_tool_patterns,
@@ -2483,7 +2483,7 @@ class WorkspaceMcpServerService:
             )
         names, descriptions, checked_at = listed
         tools = [
-            McpToolSummary(name=name, description=descriptions.get(name), read_only=name in read_tools)
+            McpToolSummary(name=name, description=tool_summary(descriptions.get(name)), read_only=name in read_tools)
             for name in names
             if access != "none" and (ceiling is None or name in ceiling) and is_mcp_tool_allowed(patterns, name)
         ]
