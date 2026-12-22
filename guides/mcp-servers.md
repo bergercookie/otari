@@ -158,13 +158,31 @@ connection to the server, if you have one, is left as it was. To use the server
 yourself, click **Connect your account** at the top of its page instead.
 
 Once a server's tools are known, from a check or from a request, the editors for
-**Exposed tools**, **Read tools** and the tools of an access rule list its tools, each with the first line of its
+**Exposed tools**, **Read tools** and the tools of an access rule list its tools, each with a preview of its
 description, to search and pick from. They list at most the first 200 tools a
 server offers; on a server with that many, saving a change to **Exposed tools**
 clears the known tools until the server is checked again. In an access rule's
 editor you can still type a pattern such as `create_*`; the editor says how many
 of the known tools it matches and flags an entry that matches none. **Exposed
 tools** and **Read tools** take whole tool names only.
+
+### Automatically expose new tools
+
+Under **Exposed tools**, choose **Edit**, then **Only the tools I pick**.
+By default, Otari keeps your selection fixed. Turn on **Automatically expose
+new tools** to let the server add tools without another review. You can also
+choose this when adding a server after selecting at least one tool.
+
+Otari remembers the first successful full listing. Later checks and full
+listings recorded from traffic add new names to the selection for subsequent
+requests. Click **Check** to refresh it immediately. On an organization server
+with personal accounts, use a manager's check because individual members'
+listings are private. Previously unchecked tools stay hidden, even if they
+disappear and return. Access rules and the 200-tool selection limit still apply.
+
+Turn the option off to keep the current selection, including tools already
+added automatically. Choose **Every tool the server offers** to remove the
+selection entirely.
 
 ## Add servers from the catalog
 
