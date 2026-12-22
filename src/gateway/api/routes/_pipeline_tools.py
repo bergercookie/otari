@@ -41,6 +41,7 @@ from gateway.api.routes._pipeline_admission import (
     _hosted_candidate,
     _serve_from_hosted_credential,
     _walks_candidates,
+    refuse_stored_state_on_hosted_credential,
 )
 from gateway.api.routes._pipeline_types import (
     ORGANIZATION_GUARDRAIL_CREDENTIAL_UNREADABLE_DETAIL,
@@ -78,6 +79,7 @@ from gateway.core.error_codes import (
 )
 from gateway.core.settings.tools import effective_web_search_max_calls
 from gateway.exceptions import TenancyError
+from gateway.exceptions.inference_exceptions import StoredStateOnManagedCredentialError
 from gateway.exceptions.tools_exceptions import (
     CodeExecutionContainerBusyError,
     CodeExecutionDeclarationError,
@@ -243,10 +245,14 @@ async def resolve_dispatch_provider(
     model_provider: ModelProviderPort,
     billing: BillingPort,
     defer_sponsorship_claim: bool = False,
+    stored_state: str | None = None,
 ) -> ResolvedProvider:
     """A route that refuses more after this passes ``defer_sponsorship_claim`` and takes the claim
-    itself with ``claim_deferred_sponsorship``.
+    itself with ``claim_deferred_sponsorship``. ``stored_state`` names the provider-side state the
+    request refers to, which no managed credential can serve.
     """
+    if stored_state is not None:
+        ctx.stored_state_refusal = domain_error(adapter, StoredStateOnManagedCredentialError(stored_state))
     if ctx.resolved_provider is not None:
         return await _prepare_for_dispatch(
             ctx,
@@ -312,6 +318,7 @@ async def _prepare_for_dispatch(
     served = await _serve_from_hosted_credential(ctx, resolved, model_selector, adapter=adapter, port=port)
     ctx.served_provider_type = served.provider.value
     ctx.deployment_paid = served.deployment_paid
+    await refuse_stored_state_on_hosted_credential(ctx, served, adapter=adapter)
     if served.deployment_paid:
         await _hold_at_deployment_paid_rate(ctx, served, adapter=adapter)
     await _admit_or_refuse(
@@ -665,6 +672,7 @@ async def _admit_candidates(
             answers[key] = claim
         else:
             answers[key] = await _admit_claims(adapter, ctx, claim, web_policy=web_policy, requested=requested)
+    await _release_refusals_after_admission(claims, answers)
     return answers
 
 
@@ -710,12 +718,52 @@ async def _release_unused_claims(claims: Iterable[_DeclaredClaims | _ToolRefusal
         else:
             held.setdefault(container_id, admitted)
     for container_id, admitted in held.items():
-        if container_id in in_use or admitted.containers is None:
+        if container_id in in_use or admitted.containers is None or admitted.container_lease is None:
             continue
         try:
-            await admitted.containers.release(container_id)
+            await admitted.containers.release(admitted.container_lease)
         except DATABASE_ERRORS as exc:
             logger.warning("could not release container claim %s: %s", container_id, describe_database_error(exc))
+
+
+async def _release_refusals_after_admission(
+    claims: Mapping[frozenset[str], _DeclaredClaims | _ToolRefusal],
+    answers: Mapping[frozenset[str], _AdmittedTools | _ToolRefusal],
+) -> None:
+    """A refusal after the container was claimed still has to give that claim back."""
+    settled: list[_DeclaredClaims | _ToolRefusal] = []
+    for key, claim in claims.items():
+        if not isinstance(claim, _DeclaredClaims):
+            continue
+        answer = answers[key]
+        if isinstance(answer, _AdmittedTools):
+            settled.append(claim)
+        else:
+            settled.append(_ToolRefusal(answer.error, unpriced_tool=answer.unpriced_tool, admitted=claim.code))
+    await _release_unused_claims(settled)
+
+
+async def _release_dropped_admissions(
+    admitted: Mapping[frozenset[str], _AdmittedTools], dropped: Mapping[frozenset[str], _ToolRefusal]
+) -> None:
+    running = [
+        _DeclaredClaims(code=answer.code, web=answer.web) for key, answer in admitted.items() if key not in dropped
+    ]
+    refused = [
+        _ToolRefusal(refusal.error, unpriced_tool=refusal.unpriced_tool, admitted=admitted[key].code)
+        for key, refusal in dropped.items()
+    ]
+    await _release_unused_claims([*running, *refused])
+
+
+async def _release_every_admission(admitted: Mapping[frozenset[str], _AdmittedTools]) -> None:
+    await _release_dropped_admissions(
+        admitted,
+        {
+            key: _ToolRefusal(HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE), admitted=answer.code)
+            for key, answer in admitted.items()
+        },
+    )
 
 
 async def _admit_tool_funding(
@@ -772,6 +820,7 @@ async def _admit_tool_funding(
                     describe_port_error(exc),
                 )
                 await _discard_failed_funding_check(ctx.db)
+                await _release_every_admission(admitted)
                 await _facade_attr("_refuse_tool_funding", _refuse_tool_funding, _orig__refuse_tool_funding)(
                     ctx,
                     adapter,
@@ -795,6 +844,7 @@ async def _admit_tool_funding(
             ctx.organization_id,
             ctx.request_id,
         )
+        await _release_dropped_admissions(admitted, unfunded)
         await _facade_attr("_refuse_tool_funding", _refuse_tool_funding, _orig__refuse_tool_funding)(
             ctx, adapter, tool_key, detail, status.HTTP_402_PAYMENT_REQUIRED, error_code=INSUFFICIENT_FUNDS
         )
@@ -814,6 +864,7 @@ async def _admit_tool_funding(
             ctx.organization_id,
             ctx.request_id,
         )
+        await _release_every_admission(admitted)
         await _facade_attr("_refuse_tool_funding", _refuse_tool_funding, _orig__refuse_tool_funding)(
             ctx,
             adapter,
@@ -822,6 +873,8 @@ async def _admit_tool_funding(
             status.HTTP_503_SERVICE_UNAVAILABLE,
         )
         raise adapter.error(503, FUNDS_CHECK_UNAVAILABLE_DETAIL, ErrorKind.API)
+    if unfunded:
+        await _release_dropped_admissions(admitted, unfunded)
     ctx.tool_funding = funding
     return unfunded
 
