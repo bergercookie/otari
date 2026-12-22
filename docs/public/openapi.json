@@ -36763,6 +36763,12 @@
             "title": "Fold Server Ids",
             "type": "array"
           },
+          "inherit_new_tools": {
+            "default": false,
+            "description": "Add newly discovered tool names after the first successful listing. Requires a nonempty allow-list.",
+            "title": "Inherit New Tools",
+            "type": "boolean"
+          },
           "name": {
             "description": "Label for the server, unique within the workspace",
             "maxLength": 128,
@@ -37470,6 +37476,10 @@
             ],
             "description": "On an organization's server read through a workspace: that workspace's own settings on it, and the organization's limit there. The fields above are the organization's definition"
           },
+          "inherit_new_tools": {
+            "title": "Inherit New Tools",
+            "type": "boolean"
+          },
           "name": {
             "title": "Name",
             "type": "string"
@@ -37566,6 +37576,7 @@
           "url",
           "purpose_hint",
           "allowed_tools",
+          "inherit_new_tools",
           "enabled",
           "everyone_tools",
           "read_tools",
@@ -37670,6 +37681,10 @@
             },
             "title": "Everyone Tools",
             "type": "array"
+          },
+          "inherit_new_tools": {
+            "title": "Inherit New Tools",
+            "type": "boolean"
           },
           "name": {
             "maxLength": 128,

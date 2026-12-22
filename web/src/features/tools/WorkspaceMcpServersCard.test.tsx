@@ -263,8 +263,12 @@ describe("WorkspaceMcpServersCard", () => {
   })
 
   it.each([
-    { allowed_tools: ["get_issue"], everyone_tools: ["get_issue"] },
-    { allowed_tools: [], everyone_tools: [] },
+    {
+      allowed_tools: ["get_issue"],
+      everyone_tools: ["get_issue"],
+      inherit_new_tools: true,
+    },
+    { allowed_tools: [], everyone_tools: [], inherit_new_tools: false },
   ])(
     "creates an edited workspace duplicate only on submit with restrictions %j",
     async (restrictions) => {
@@ -486,6 +490,7 @@ describe("WorkspaceMcpServersCard", () => {
       url: "https://mcp.example.com/github",
       purpose_hint: null,
       allowed_tools: ["list_issues", "get_issue"],
+      inherit_new_tools: false,
       enabled: true,
       attach_by_default: false,
       everyone_tools: ["*"],
@@ -936,7 +941,12 @@ describe("WorkspaceMcpServersCard", () => {
       writes(calls).filter((call) => !call.url.endsWith("/check")),
     ).toEqual([])
 
+    const option = { name: "Automatically expose new tools" }
+    expect(screen.queryByRole("checkbox", option)).toBeNull()
     await user.click(within(list).getByRole("checkbox", { name: /get_issue/ }))
+    const inherit = screen.getByRole("checkbox", option)
+    expect(inherit).not.toBeChecked()
+    await user.click(inherit)
     await user.click(
       within(list).getByRole("checkbox", { name: /close_issue/ }),
     )
@@ -952,6 +962,7 @@ describe("WorkspaceMcpServersCard", () => {
     )
     expect(created?.body).toMatchObject({
       allowed_tools: ["get_issue", "close_issue"],
+      inherit_new_tools: true,
       enabled: true,
       attach_by_default: false,
     })

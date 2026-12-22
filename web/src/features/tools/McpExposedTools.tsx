@@ -12,6 +12,7 @@ import {
   SettingsGroup,
 } from "@/design-system/layout/SettingsGroup"
 import { McpNotice } from "@/features/tools/McpNotice"
+import { McpToolInheritance } from "@/features/tools/McpToolInheritance"
 import { isLiteralToolName } from "@/features/tools/mcpAccess"
 import { asksForOAuthClient } from "@/features/tools/mcpErrors"
 import {
@@ -79,12 +80,15 @@ export function McpExposedTools({
   const [exposure, setExposure] = useState<Exposure>(
     stored === null ? "all" : "some",
   )
+  const [inherit, setInherit] = useState(server.inherit_new_tools)
   const [picked, setPicked] = useState<string[]>(stored ?? [])
   const health = server.health
   const offered = (health?.tools ?? []).filter(isLiteralToolName)
   const picker = checkedTools(server)
   const next = exposure === "all" ? null : picked
-  const isChanged = JSON.stringify(next) !== JSON.stringify(stored)
+  const inheritNext = exposure === "some" && inherit
+  const selectionChanged = JSON.stringify(next) !== JSON.stringify(stored)
+  const isChanged = selectionChanged || inheritNext !== server.inherit_new_tools
   // `[]` would expose nothing, which the gateway reads as a deny-all; the way
   // to stop a server answering is to disable it, so this never sends one.
   const isComplete = exposure === "all" || picked.length > 0
@@ -175,7 +179,7 @@ export function McpExposedTools({
               ]}
             />
             {exposure === "some" ? (
-              <div className="pl-6">
+              <div className="flex flex-col gap-3 pl-6">
                 <ToolChecklist
                   label="Exposed tools"
                   tools={picker.tools}
@@ -187,6 +191,7 @@ export function McpExposedTools({
                   onCheck={() => check.run(server)}
                   isChecking={check.isRunning(server.id)}
                 />
+                <McpToolInheritance value={inherit} onChange={setInherit} />
               </div>
             ) : null}
             <ErrorBanner error={update.error} />
@@ -197,7 +202,10 @@ export function McpExposedTools({
                   update.mutate({
                     scope,
                     serverId: server.id,
-                    body: { allowed_tools: next },
+                    body: {
+                      ...(selectionChanged ? { allowed_tools: next } : {}),
+                      inherit_new_tools: inheritNext,
+                    },
                   })
                 }
                 isPending={update.isPending}
@@ -210,6 +218,7 @@ export function McpExposedTools({
                   setEditing(false)
                   setExposure(stored === null ? "all" : "some")
                   setPicked(stored ?? [])
+                  setInherit(server.inherit_new_tools)
                   update.reset()
                 }}
               >
@@ -220,6 +229,9 @@ export function McpExposedTools({
         ) : (
           <p className="font-mono text-sm break-words">
             {exposedSummary(stored, offered)}
+            {server.inherit_new_tools
+              ? " (new tools added automatically)"
+              : null}
           </p>
         )}
         {missing.length > 0 ? (

@@ -27662,6 +27662,12 @@ export interface components {
              */
             fold_server_ids?: string[];
             /**
+             * Inherit New Tools
+             * @description Add newly discovered tool names after the first successful listing. Requires a nonempty allow-list.
+             * @default false
+             */
+            inherit_new_tools: boolean;
+            /**
              * Name
              * @description Label for the server, unique within the workspace
              */
@@ -28002,6 +28008,8 @@ export interface components {
             id: string;
             /** @description On an organization's server read through a workspace: that workspace's own settings on it, and the organization's limit there. The fields above are the organization's definition */
             in_workspace?: components["schemas"]["McpServerWorkspaceSettings"] | null;
+            /** Inherit New Tools */
+            inherit_new_tools: boolean;
             /** Name */
             name: string;
             /**
@@ -28100,6 +28108,8 @@ export interface components {
             enabled?: boolean;
             /** Everyone Tools */
             everyone_tools?: string[];
+            /** Inherit New Tools */
+            inherit_new_tools?: boolean;
             /** Name */
             name?: string;
             /** Oauth Client Id */

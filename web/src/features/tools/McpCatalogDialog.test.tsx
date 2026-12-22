@@ -510,6 +510,7 @@ describe("McpCatalogDialog", () => {
         url: LINEAR.url,
         enabled: true,
         credential_mode: "per_user",
+        inherit_new_tools: false,
         attach_by_default: false,
       },
       {
@@ -517,6 +518,7 @@ describe("McpCatalogDialog", () => {
         url: SENTRY.url,
         enabled: true,
         credential_mode: "shared",
+        inherit_new_tools: false,
         attach_by_default: false,
       },
       {
@@ -525,6 +527,7 @@ describe("McpCatalogDialog", () => {
         authorization_token: "secret-token",
         enabled: true,
         credential_mode: "shared",
+        inherit_new_tools: false,
         attach_by_default: true,
       },
     ])

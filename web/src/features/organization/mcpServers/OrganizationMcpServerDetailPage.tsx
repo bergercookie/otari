@@ -218,7 +218,7 @@ export function OrganizationMcpServerDetailPage({
           />
         )}
         <McpExposedTools
-          key={JSON.stringify(server.allowed_tools)}
+          key={JSON.stringify([server.allowed_tools, server.inherit_new_tools])}
           scope={SCOPE}
           server={server}
           canManage
